@@ -1,0 +1,20 @@
+# 图像资源目录
+
+请将游戏截图放在此目录，例如：
+
+- `login_button.png` - 登录按钮截图
+- `start_game.png` - 开始游戏按钮截图
+- 其他需要识别的游戏元素截图
+
+## 如何获取登录按钮截图？
+
+1. 手动打开模拟器中的咸鱼之王游戏
+2. 到达登录页面
+3. 使用截图工具（如微信/QQ 截图）截取登录按钮
+4. 保存为 `login_button.png` 并放入此目录
+
+或者使用 Airtest 的截图功能：
+```python
+from airtest.core.api import snapshot
+snapshot(filename="login_button.png")
+```
