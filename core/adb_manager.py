@@ -87,6 +87,25 @@ class AdbManager:
                 return False
         
         try:
+            # 首先检查 ADB 服务状态
+            logger.info("=" * 50)
+            logger.info(f"开始连接设备：{host_port}")
+            logger.info(f"ADB 路径：{self.adb_path}")
+            
+            # 检查 ADB 服务是否运行
+            try:
+                check_cmd = [self.adb_path, "version"]
+                check_result = subprocess.run(
+                    check_cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+                )
+                logger.info(f"ADB 版本检查：{check_result.returncode}")
+            except Exception as e:
+                logger.error(f"ADB 版本检查失败：{e}")
+            
             # 构建连接命令
             cmd = [self.adb_path, "connect", host_port]
             
@@ -115,7 +134,31 @@ class AdbManager:
             
             # 如果失败且使用的是项目 ADB，尝试系统 ADB
             if self.adb_path != "adb" and not self.adb_path.endswith("nox_adb.exe"):
-                logger.info("首次尝试失败，使用系统 ADB 重试...")
+                logger.warning("首次尝试失败，分析可能原因...")
+                
+                # 检查是否有其他设备连接
+                try:
+                    devices_cmd = [self.adb_path, "devices"]
+                    devices_result = subprocess.run(
+                        devices_cmd,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+                    )
+                    logger.info(f"当前已连接设备列表:\n{devices_result.stdout}")
+                    
+                    # 检查输出中是否有其他端口
+                    if "127.0.0.1:" in devices_result.stdout:
+                        import re
+                        ports = re.findall(r'127\.0\.0\.1:(\d+)', devices_result.stdout)
+                        if ports:
+                            logger.warning(f"发现其他端口正在连接：{ports}")
+                            logger.warning(f"请确认模拟器实际使用的端口号")
+                except Exception as e:
+                    logger.error(f"获取设备列表失败：{e}")
+                
+                logger.info("使用系统 ADB 重试...")
                 self.adb_path = "adb"
                 cmd = [self.adb_path, "connect", host_port]
                 

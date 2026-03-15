@@ -3,8 +3,10 @@
 基于 Airtest 封装图像识别和点击等操作
 """
 from airtest.core.api import touch, exists, find_all, wait, swipe, sleep
+from airtest.core.cv import Template
 from utils.logger import logger
 from utils.config_manager import ConfigManager
+import os
 
 
 class ImageOperator:
@@ -28,14 +30,24 @@ class ImageOperator:
                 logger.error("设备未连接")
                 return False
             
+            logger.info(f"开始查找图像：{image_path}")
             threshold = threshold or self.config.get("airtest.threshold", 0.8)
             
+            # 先检查图像文件是否存在
+            if not os.path.exists(image_path):
+                logger.error(f"图像文件不存在：{image_path}")
+                return False
+            
+            # 创建 Template 对象
+            template = Template(image_path, threshold=threshold)
+            
             # 等待图像出现
-            result = wait(image_path, timeout=timeout, interval=interval)
+            logger.info(f"等待图像出现，超时时间：{timeout}秒")
+            result = wait(template, timeout=timeout, interval=interval)
             
             if result:
                 # 点击图像
-                touch(result, record=False)
+                touch(result)
                 logger.info(f"成功点击图像：{image_path}")
                 
                 # 点击延迟
@@ -49,6 +61,8 @@ class ImageOperator:
                 
         except Exception as e:
             logger.error(f"点击图像失败：{e}")
+            import traceback
+            logger.error(traceback.format_exc())
             return False
     
     def find_image(self, image_path, threshold=None):
@@ -63,7 +77,8 @@ class ImageOperator:
                 return None
             
             threshold = threshold or self.config.get("airtest.threshold", 0.8)
-            result = exists(image_path, threshold=threshold)
+            template = Template(image_path, threshold=threshold)
+            result = exists(template)
             
             if result:
                 logger.debug(f"找到图像：{image_path}, 位置：{result}")
@@ -88,7 +103,8 @@ class ImageOperator:
                 return []
             
             threshold = threshold or self.config.get("airtest.threshold", 0.8)
-            results = find_all(image_path, threshold=threshold)
+            template = Template(image_path, threshold=threshold)
+            results = find_all(template)
             
             logger.debug(f"找到 {len(results)} 个匹配图像：{image_path}")
             return results
@@ -161,7 +177,7 @@ class ImageOperator:
                 logger.error("设备未连接")
                 return False
             
-            touch((x, y), record=False)
+            touch((x, y))
             logger.info(f"点击坐标：({x}, {y})")
             
             click_delay = self.config.get("airtest.click_delay", 0.5)

@@ -84,6 +84,16 @@ class MainWindow(GUIBase):
         )
         self.disconnect_btn.pack(pady=5, fill="x", padx=5)
         
+        # 诊断按钮
+        self.diagnose_btn = ctk.CTkButton(
+            adb_frame, 
+            text="设备诊断", 
+            command=self._on_diagnose_device,
+            fg_color="#ffc107",
+            hover_color="#ff9800"
+        )
+        self.diagnose_btn.pack(pady=5, fill="x", padx=5)
+        
         # 设备状态显示
         self.status_frame = ctk.CTkFrame(adb_frame)
         self.status_frame.pack(fill="x", pady=5)
@@ -247,6 +257,104 @@ class MainWindow(GUIBase):
                 self.image_operator = None
         else:
             self.append_log("断开连接失败")
+    
+    def _on_diagnose_device(self):
+        """设备诊断按钮事件"""
+        logger.info("开始设备诊断...")
+        self.append_log("=" * 50)
+        self.append_log("开始设备诊断...")
+        self.append_log("=" * 50)
+        
+        # 1. 检查 ADB
+        self.append_log("\n[1] 检查 ADB 工具...")
+        if not self.adb_manager.adb_path:
+            self.adb_manager.find_adb()
+        
+        if self.adb_manager.adb_path:
+            self.append_log(f"✓ ADB 路径：{self.adb_manager.adb_path}")
+            
+            # 获取 ADB 版本
+            try:
+                version = self.adb_manager.get_adb_version()
+                if version:
+                    self.append_log(f"✓ ADB 版本：可用")
+            except Exception as e:
+                self.append_log(f"✗ ADB 版本检查失败：{e}")
+        else:
+            self.append_log("✗ 未找到 ADB 工具")
+            self.append_log("请安装 ADB 平台工具或将 adb.exe 添加到 PATH")
+            return
+        
+        # 2. 列出已连接设备
+        self.append_log("\n[2] 当前已连接设备:")
+        devices = self.adb_manager.list_devices()
+        if devices:
+            for device in devices:
+                self.append_log(f"  ✓ {device}")
+                
+                # 识别模拟器类型
+                if '127.0.0.1:' in device or 'localhost:' in device:
+                    port = device.split(':')[-1]
+                    self.append_log(f"    端口：{port}")
+                    if port.startswith('62'):
+                        self.append_log(f"    类型：夜神模拟器 (Nox)")
+                    elif port.startswith('55'):
+                        self.append_log(f"    类型：雷电模拟器 (LDPlayer)")
+                    elif port.startswith('75'):
+                        self.append_log(f"    类型：MuMu 模拟器")
+        else:
+            self.append_log("  ✗ 没有发现已连接的 Android 设备")
+        
+        # 3. 尝试连接常见端口
+        self.append_log("\n[3] 尝试连接常见夜神模拟器端口:")
+        common_ports = ['62001', '62025', '62049', '62073']
+        
+        import subprocess
+        for port in common_ports:
+            host_port = f"127.0.0.1:{port}"
+            try:
+                result = subprocess.run(
+                    [self.adb_manager.adb_path, "connect", host_port],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    creationflags=subprocess.CREATE_NO_WINDOW
+                )
+                
+                output = result.stdout + result.stderr
+                if "connected" in output.lower() or "already connected" in output.lower():
+                    self.append_log(f"  ✓ {host_port} - 成功连接")
+                elif "refused" in output.lower() or "拒绝" in output.lower():
+                    self.append_log(f"  ✗ {host_port} - 连接被拒绝 (端口未监听)")
+                else:
+                    self.append_log(f"  ? {host_port} - {output.strip()}")
+            except Exception as e:
+                self.append_log(f"  ✗ {host_port} - 异常：{e}")
+        
+        # 4. 诊断结论和建议
+        self.append_log("\n" + "=" * 50)
+        self.append_log("诊断结论:")
+        self.append_log("=" * 50)
+        
+        current_port = self.port_entry.get().strip() or "62001"
+        target_host_port = f"127.0.0.1:{current_port}"
+        
+        if target_host_port in devices:
+            self.append_log(f"✓ 目标设备 {target_host_port} 已连接")
+            self.append_log("建议：可以直接点击'连接设备'按钮进行连接")
+        else:
+            self.append_log(f"✗ 目标设备 {target_host_port} 未连接")
+            self.append_log("\n可能的原因:")
+            self.append_log("1. 夜神模拟器未启动 - 请先启动模拟器")
+            self.append_log("2. 端口号不匹配 - 模拟器可能使用了其他端口")
+            self.append_log("3. 模拟器 ADB 调试未开启 - 在模拟器设置中开启")
+            self.append_log("\n建议操作:")
+            self.append_log("1. 启动夜神模拟器")
+            self.append_log("2. 在模拟器设置 > 开发者选项中开启 ADB 调试")
+            self.append_log("3. 查看模拟器实际使用的端口号")
+            self.append_log("4. 使用上方检测到的端口进行连接")
+        
+        self.append_log("=" * 50)
     
     def _update_connection_ui(self, connected, host_port=None):
         """更新连接状态 UI"""

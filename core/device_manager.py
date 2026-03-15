@@ -70,12 +70,40 @@ class DeviceManager:
     def get_resolution(self):
         """获取设备分辨率"""
         if not self.is_connected:
+            logger.error("设备未连接，无法获取分辨率")
             return None
         
         try:
-            return self.device.get_render_resolution()
+            resolution = self.device.get_render_resolution()
+            logger.info(f"get_render_resolution 返回值：{resolution}, 类型：{type(resolution)}")
+            
+            if resolution is None:
+                logger.error("get_render_resolution 返回 None")
+                return None
+            
+            # 处理返回值：可能是 4 个值 (x_offset, y_offset, width, height) 或 2 个值 (width, height)
+            try:
+                if len(resolution) == 4:
+                    # 4 个值的情况：(x_offset, y_offset, width, height)
+                    x_offset, y_offset, width, height = resolution
+                    logger.info(f"设备分辨率（4 值）：{width}x{height}, 偏移：({x_offset}, {y_offset})")
+                    return (int(width), int(height))
+                elif len(resolution) == 2:
+                    # 2 个值的情况：(width, height)
+                    width, height = resolution
+                    logger.info(f"设备分辨率（2 值）：{width}x{height}")
+                    return (width, height)
+                else:
+                    logger.error(f"未知的分辨率格式：{resolution}")
+                    return None
+            except (TypeError, ValueError) as unpack_error:
+                logger.error(f"解包分辨率失败：{unpack_error}, 返回值：{resolution}")
+                return None
+                
         except Exception as e:
             logger.error(f"获取分辨率失败：{e}")
+            import traceback
+            logger.error(traceback.format_exc())
             return None
     
     def take_screenshot(self, filename=None):
