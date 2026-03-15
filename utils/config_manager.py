@@ -67,7 +67,10 @@ class ConfigManager:
                 "max_retry": 3,
                 "interval_between_tasks": 2.0,
                 "enable_logging": True,
-                "log_level": "INFO"
+                "log_level": "INFO",
+                "main_story": True,
+                "tower": False,
+                "tempering": False
             },
             "threading": {
                 "max_workers": 5,
