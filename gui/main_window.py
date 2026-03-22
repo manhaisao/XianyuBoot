@@ -130,21 +130,24 @@ class MainWindow(GUIBase):
         )
         self.start_task_btn.pack(pady=5, fill="x", padx=5)
         
-        self.pause_task_btn = ctk.CTkButton(
+        self.start_tower_btn = ctk.CTkButton(
             task_frame, 
-            text="暂停任务", 
-            command=self._on_pause_task,
-            state="disabled"
+            text="开始爬塔", 
+            command=self._on_start_tower,
+            fg_color="#007bff",
+            hover_color="#0056b3"
         )
-        self.pause_task_btn.pack(pady=5, fill="x", padx=5)
+        self.start_tower_btn.pack(pady=5, fill="x", padx=5)
         
-        self.stop_task_btn = ctk.CTkButton(
+        self.stop_tower_btn = ctk.CTkButton(
             task_frame, 
-            text="停止任务", 
-            command=self._on_stop_task,
+            text="结束爬塔", 
+            command=self._on_stop_tower,
+            fg_color="#dc3545",
+            hover_color="#c82333",
             state="disabled"
         )
-        self.stop_task_btn.pack(pady=5, fill="x", padx=5)
+        self.stop_tower_btn.pack(pady=5, fill="x", padx=5)
         
         # 设置区域
         settings_frame = ctk.CTkFrame(self.control_panel)
@@ -651,8 +654,7 @@ class MainWindow(GUIBase):
                 self.after(0, lambda: self.append_log("✓ 登录成功！"))
                 self.after(0, lambda: self.update_status("登录完成，准备开始游戏"))
                 
-                # 登录后处理其他任务
-                self._execute_post_login_tasks()
+                # 登录完成后，等待用户手动操作
             else:
                 self.after(0, lambda: self.append_log("✗ 登录失败"))
                 self.after(0, lambda: self.update_status("登录失败"))
@@ -664,47 +666,7 @@ class MainWindow(GUIBase):
             self.after(0, lambda: self.update_status("登录异常"))
             self.after(0, self._enable_task_buttons)
     
-    def _execute_post_login_tasks(self):
-        """
-        执行登录后的其他任务（根据配置）
-        注意：此方法会在异步线程中执行，避免阻塞 GUI
-        """
-        try:
-            # 从配置中读取任务选项
-            tower_enabled = self.config.get("task.tower", False)
-            
-            logger.info(f"爬塔任务配置：{'启用' if tower_enabled else '禁用'}")
-            
-            if tower_enabled:
-                # 执行爬塔任务
-                self.after(0, lambda: self.append_log("正在执行爬塔任务..."))
-                self.after(0, lambda: self.update_status("执行爬塔任务中..."))
-                
-                from core.tasks.tower_task import TowerTask
-                
-                # 创建爬塔任务
-                tower_task = TowerTask(
-                    self.device_manager,
-                    self.image_operator
-                )
-                
-                # 执行爬塔任务（在线程中执行，避免阻塞 GUI）
-                thread_controller.submit_task(
-                    self._execute_tower_task_async,
-                    tower_task,
-                    task_name="tower_task"
-                )
-            else:
-                logger.info("爬塔任务未启用，跳过")
-                self.after(0, lambda: self.append_log("爬塔任务未启用，已跳过"))
-                # 启用其他任务按钮
-                self.after(0, self._enable_task_buttons)
-            
-        except Exception as e:
-            logger.error(f"执行后续任务异常：{e}")
-            self.after(0, lambda: self.append_log(f"✗ 执行后续任务异常：{str(e)}"))
-            self.after(0, lambda: self.update_status("任务异常"))
-            self.after(0, self._enable_task_buttons)
+
     
     def _execute_tower_task_async(self, tower_task):
         """
@@ -738,6 +700,50 @@ class MainWindow(GUIBase):
         """停止任务按钮事件"""
         logger.info("停止任务")
         # TODO: 实现任务停止逻辑
+    
+    def _on_start_tower(self):
+        """开始爬塔按钮事件"""
+        logger.info("开始爬塔任务")
+        
+        # 检查设备连接
+        if not self.is_device_connected:
+            self.show_info_dialog("错误", "请先连接设备！")
+            return
+        
+        # 检查 image_operator 是否已初始化
+        if not hasattr(self, 'image_operator') or self.image_operator is None:
+            logger.error("图像操作器未初始化")
+            self.append_log("✗ 图像操作器未初始化，请重新连接设备")
+            self.show_info_dialog("错误", "图像操作器未初始化！\n\n请断开设备后重新连接。")
+            return
+        
+        # 禁用开始按钮，启用结束按钮
+        self.start_tower_btn.configure(state="disabled")
+        self.stop_tower_btn.configure(state="normal")
+        
+        # 更新状态
+        self.update_status("正在执行爬塔任务...")
+        
+        # 异步执行爬塔任务
+        thread_controller.submit_task(
+            self._execute_tower_task_async,
+            task_name="start_tower_task"
+        )
+    
+    def _on_stop_tower(self):
+        """结束爬塔按钮事件"""
+        logger.info("停止爬塔任务")
+        
+        # 停止任务
+        thread_controller.stop_task("start_tower_task")
+        
+        # 更新按钮状态
+        self.start_tower_btn.configure(state="normal")
+        self.stop_tower_btn.configure(state="disabled")
+        
+        # 更新状态
+        self.update_status("爬塔任务已停止")
+        self.append_log("✓ 爬塔任务已停止")
     
     def _on_open_settings(self):
         """打开设置按钮事件"""
